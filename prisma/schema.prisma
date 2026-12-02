@@ -1,0 +1,195 @@
+// PromptToInvoice — production schema
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+// ─── NextAuth.js core models ────────────────────────────────────────────────
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  emailVerified DateTime?
+  name          String?
+  passwordHash  String?
+  image         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  accounts        Account[]          @relation("AccountToUser")
+  sessions        Session[]          @relation("SessionToUser")
+  businessProfile BusinessProfile?
+  clients         Client[]
+  invoices        Invoice[]
+  subscription    Subscription?
+  usageEvents     UsageEvent[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation("AccountToUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation("SessionToUser", fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Business profile ───────────────────────────────────────────────────────
+model BusinessProfile {
+  id                String   @id @default(cuid())
+  ownerId           String   @unique
+  businessName      String
+  email             String   @default("")
+  address           String   @default("")
+  phone             String   @default("")
+  taxId             String   @default("")
+  logoDataUrl       String?
+  stampDataUrl      String?
+  signatureDataUrl  String?
+  signatureName     String   @default("")
+  signatureTitle    String   @default("")
+  defaultTaxPercent Float    @default(0)
+  defaultCurrency   String   @default("USD")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+}
+
+// ─── Reusable clients (lightweight CRM) ─────────────────────────────────────
+model Client {
+  id        String   @id @default(cuid())
+  ownerId   String
+  name      String
+  email     String   @default("")
+  address   String   @default("")
+  phone     String   @default("")
+  taxId     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner    User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  invoices Invoice[]
+}
+
+// ─── Invoices ───────────────────────────────────────────────────────────────
+model Invoice {
+  id              String   @id @default(cuid())
+  ownerId         String
+  clientId        String?
+  invoiceNumber   String
+  publicToken     String   @unique @default(cuid())
+  issueDate       String
+  dueDate         String   @default("")
+  status          String   @default("draft")
+  currency        String   @default("USD")
+  taxPercent      Float    @default(0)
+
+  fromBusinessName String  @default("")
+  fromEmail        String  @default("")
+  fromAddress      String  @default("")
+  fromPhone        String  @default("")
+  fromTaxId        String  @default("")
+  logoDataUrl      String?
+  stampDataUrl     String?
+  signatureDataUrl String?
+  signatureName    String  @default("")
+  signatureTitle   String  @default("")
+
+  clientName    String     @default("")
+  clientEmail   String     @default("")
+  clientAddress String     @default("")
+  clientPhone   String     @default("")
+
+  subtotal      Float      @default(0)
+  tax           Float      @default(0)
+  total         Float      @default(0)
+  notes         String     @default("")
+
+  aiSource      String?
+  sentAt        DateTime?
+  paidAt        DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  owner  User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  client Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  items  InvoiceItem[]
+
+  @@index([ownerId])
+  @@index([ownerId, status])
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  description String
+  qty         Float   @default(1)
+  unitPrice   Float   @default(0)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+// ─── SaaS billing ───────────────────────────────────────────────────────────
+model Subscription {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  stripeCustomerId     String   @unique
+  stripeSubscriptionId String?  @unique
+  stripePriceId        String?
+  plan                 String   @default("free")
+  status               String   @default("active")
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Lightweight metering — append-only event log, summed for usage enforcement
+model UsageEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  meta      String   @default("{}")
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type, createdAt])
+}
