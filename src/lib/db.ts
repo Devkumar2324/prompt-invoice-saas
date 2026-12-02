@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client'
-import { PrismaLibSql } from '@prisma/adapter-libsql'
+import { PrismaLibSQL } from '@prisma/adapter-libsql'
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
@@ -13,7 +13,7 @@ function createPrismaClient() {
     throw new Error('TURSO_DATABASE_URL is not set')
   }
 
-  const adapter = new PrismaLibSql({ url, authToken })
+  const adapter = new PrismaLibSQL({ url, authToken })
 
   return new PrismaClient({
     adapter,
